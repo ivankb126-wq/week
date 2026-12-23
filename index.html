@@ -1,76 +1,28 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="deepsea">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="apple-mobile-web-app-title" content="Week test">
-<title>Week test</title>
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d1424">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Week">
+<title>Week</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f4f7f9;color:#17212b;font:17px/1.45 -apple-system,"Segoe UI",system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 18px calc(28px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
-h1{font-size:28px;margin:0 0 4px}p{margin:0 0 12px}.soft{color:#566472}
-#verdict{border-radius:16px;padding:16px;margin:18px 0;background:#fff0cf;color:#5a3c00;font-weight:600}
-#verdict.ok{background:#d3f0e0;color:#0c4a2e}
-.app{display:flex;align-items:center;gap:12px;background:#fff;border-radius:16px;padding:14px;margin-bottom:10px}
-.app div{flex:1}.app b{display:block}.app small{color:#566472;font-size:15px}
-a.go,button{background:#17212b;color:#fff;border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:600;text-decoration:none;min-height:46px}
-button{width:100%;margin-top:8px}
-ol{padding-left:22px;margin:0 0 12px}li{margin-bottom:6px}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Week test</h1>
-<p class="soft">It only looks. It changes nothing in your apps.</p>
-<div id="verdict" role="status">Checking...</div>
-<div id="steps"></div>
-<div id="apps"></div>
-<button id="again">Check again</button>
-<p class="soft" id="info" style="margin-top:16px;font-size:14px"></p>
-<script>
-"use strict";
-const APPS=[["Rep Coach","rep-coach","kv"],["Pantry Planner","pantry-planner","kv"],["Trophy Room","trophy-room","records"]];
-const icon=navigator.standalone===true||matchMedia("(display-mode: standalone)").matches;
-let visits=0;
-try{visits=+(localStorage.getItem("week-test-visits")||0)+1;localStorage.setItem("week-test-visits",visits)}catch{}
-// Looks for an app's saved data without ever creating it: a missing database is left missing.
-function look(name,store){
-  return new Promise(done=>{
-    let missing=false,req;
-    try{req=indexedDB.open(name)}catch{return done({found:false,error:true})}
-    req.onupgradeneeded=()=>{missing=true;req.transaction.abort()};
-    req.onerror=e=>{e.preventDefault();done({found:false,error:!missing})};
-    req.onblocked=()=>done({found:false,error:true});
-    req.onsuccess=()=>{
-      const db=req.result;db.onversionchange=()=>db.close();
-      if(!db.objectStoreNames.contains(store)){db.close();return done({found:true,count:0})}
-      const c=db.transaction(store,"readonly").objectStore(store).count();
-      c.onsuccess=()=>{db.close();done({found:true,count:c.result})};
-      c.onerror=()=>{db.close();done({found:true,count:0})};
-    };
-  });
-}
-async function check(){
-  const seen=[];
-  for(const [,db,store] of APPS) seen.push(await look(db,store));
-  const n=seen.filter(s=>s.found).length, v=document.getElementById("verdict");
-  v.className=icon&&n===3?"ok":"";
-  v.textContent=!icon?"Not started yet: open this page from its Home Screen icon."
-    :n===3?"It works. This icon can see all three apps."
-    :n?`So far this icon can see ${n} of 3 apps. Open the others below.`
-    :"This icon sees no apps yet. That is normal at the start. Open each app below.";
-  document.getElementById("steps").innerHTML=icon
-    ?"<p>Tap Open, wait until the app shows, then swipe from the left edge of the screen to come back here. If that does not work, close Week test and open its icon again.</p><p>The apps will look empty here. Your real data stays safe in the old icons, so do not delete those.</p>"
-    :"<ol><li>In Safari, tap the Share button.</li><li>Tap Add to Home Screen, then Add.</li><li>Open the new Week test icon.</li></ol>";
-  document.getElementById("apps").innerHTML=APPS.map(([name,db],i)=>`<div class="app"><div><b>${name}</b><small>${seen[i].error?"Could not check":seen[i].found?"Seen. Saved items: "+seen[i].count:"Not seen yet"}</small></div>${icon?`<a class="go" href="/${db}/">Open</a>`:""}</div>`).join("");
-  document.getElementById("info").textContent=`Opened from: ${icon?"Home Screen icon":"browser"}. Visits: ${visits}.`;
-}
-document.getElementById("again").onclick=check;
-check();
-addEventListener("pageshow",e=>{if(e.persisted)check()});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
-</script>
+<main id="screen"></main>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div id="over"></div>
+<div id="toast" aria-live="polite"></div>
+<script src="plan.js"></script>
+<script src="sources.js"></script>
+<script src="calendar.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

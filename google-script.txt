@@ -1,0 +1,114 @@
+// Week page and Google Calendar.
+// Runs in your own Google account. It reads your appointments and writes only
+// to a calendar called "Week" that it makes itself.
+//
+// 1. Choose "setup" at the top and press Run. Allow it when Google asks.
+// 2. Copy the key from the log below. Keep it private.
+// 3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
+//
+// To get a new key later (the old one then stops working), run "newKey".
+
+function setup() {
+  const p = PropertiesService.getScriptProperties();
+  if (!weekCalendar_()) {
+    const c = CalendarApp.createCalendar('Week', { timeZone: CalendarApp.getDefaultCalendar().getTimeZone() });
+    p.setProperty('calendar', c.getId());
+  }
+  if (!p.getProperty('key')) newKey();
+  else console.log('Your key: ' + p.getProperty('key'));
+}
+
+function newKey() {
+  const key = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40);
+  PropertiesService.getScriptProperties().setProperty('key', key);
+  console.log('Your key: ' + key);
+}
+
+function weekCalendar_() {
+  const id = PropertiesService.getScriptProperties().getProperty('calendar');
+  return id ? CalendarApp.getCalendarById(id) : null;
+}
+
+function doPost(e) {
+  let out;
+  try {
+    const d = JSON.parse(e.postData.contents);
+    const key = PropertiesService.getScriptProperties().getProperty('key');
+    if (!key || d.key !== key) out = { ok: false, error: 'key' };
+    else if (d.action === 'read') out = { ok: true, events: read_(d) };
+    else if (d.action === 'sync') out = { ok: true, changed: sync_(d) };
+    else out = { ok: false, error: 'action' };
+  } catch (err) {
+    console.error(err);
+    out = { ok: false, error: 'script' };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function range_(d, tz) {
+  const ok = /^\d{4}-\d\d-\d\d$/;
+  if (!ok.test(d.from) || !ok.test(d.to)) throw new Error('dates');
+  const from = time_(d.from, 0, tz), to = time_(d.to, 0, tz);
+  if (!(to > from) || to - from > 40 * 864e5) throw new Error('range');
+  return [from, to];
+}
+
+function time_(date, minutes, tz) {
+  const two = (n) => ('0' + n).slice(-2);
+  return Utilities.parseDate(date + ' ' + two(Math.floor(minutes / 60)) + ':' + two(minutes % 60), tz, 'yyyy-MM-dd HH:mm');
+}
+
+function read_(d) {
+  const mine = weekCalendar_(), out = [], seen = {};
+  CalendarApp.getAllCalendars().forEach((c) => {
+    if ((mine && c.getId() === mine.getId()) || c.isHidden() || !c.isSelected()) return;
+    const tz = c.getTimeZone(), r = range_(d, tz);
+    c.getEvents(r[0], r[1]).forEach((ev) => {
+      if (ev.getMyStatus() === CalendarApp.GuestStatus.NO) return;
+      if (ev.getTransparency && ev.getTransparency() === CalendarApp.EventTransparency.TRANSPARENT && !ev.isAllDayEvent()) return;
+      const day = (x) => Utilities.formatDate(x, tz, 'yyyy-MM-dd');
+      const item = ev.isAllDayEvent()
+        ? { title: ev.getTitle(), allDay: true, date: day(ev.getAllDayStartDate()), endDate: day(ev.getAllDayEndDate()) }
+        : { title: ev.getTitle(), start: ev.getStartTime().getTime(), end: ev.getEndTime().getTime() };
+      const k = JSON.stringify(item);
+      if (!seen[k]) { seen[k] = true; out.push(item); }
+    });
+  });
+  return out.slice(0, 400);
+}
+
+// Makes the Week calendar match the list, for the given days only. It touches
+// nothing but the events it made itself.
+function sync_(d) {
+  const c = weekCalendar_();
+  if (!c) throw new Error('Run setup first');
+  if (!Array.isArray(d.items) || d.items.length > 150) throw new Error('items');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const tz = c.getTimeZone(), r = range_(d, tz), want = {};
+    let changed = 0;
+    d.items.forEach((i) => {
+      if (typeof i.id !== 'string' || !(i.start >= 0) || !(i.dur > 0) || i.start + i.dur > 1440) return;
+      const start = time_(i.date, i.start, tz);
+      if (start < r[0] || start >= r[1]) return;
+      want[i.id] = { title: String(i.title).slice(0, 120), start: start, end: new Date(start.getTime() + i.dur * 60000) };
+    });
+    c.getEvents(r[0], r[1]).forEach((ev) => {
+      const id = ev.getTag('week');
+      if (!id) return;
+      const w = want[id];
+      if (!w) { ev.deleteEvent(); changed++; return; }
+      if (ev.getStartTime().getTime() !== w.start.getTime() || ev.getEndTime().getTime() !== w.end.getTime()) { ev.setTime(w.start, w.end); changed++; }
+      if (ev.getTitle() !== w.title) { ev.setTitle(w.title); changed++; }
+      delete want[id];
+    });
+    Object.keys(want).forEach((id) => {
+      c.createEvent(want[id].title, want[id].start, want[id].end).setTag('week', id);
+      changed++;
+    });
+    return changed;
+  } finally {
+    lock.releaseLock();
+  }
+}

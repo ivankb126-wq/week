@@ -68,7 +68,8 @@ async function check(){
   document.getElementById("info").textContent=`Opened from: ${icon?"Home Screen icon":"browser"}. Visits: ${visits}.`;
 }
 document.getElementById("again").onclick=check;
-addEventListener("pageshow",check);
+check();
+addEventListener("pageshow",e=>{if(e.persisted)check()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
 </script>
 </body>

@@ -1,7 +1,7 @@
 'use strict';
 const P = window.Plan, { DAYS, hm, mins, addDays } = P, SH = DAYS.map((d) => d.slice(0, 3));
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DEMO = new URLSearchParams(location.search).has('demo') || location.protocol === 'file:';
+const DEMO = new URLSearchParams(location.search).has('demo') || !location.protocol.startsWith('http');
 const KEY = DEMO ? 'week-demo-1' : 'week-app-1';
 const $ = (q) => document.querySelector(q);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

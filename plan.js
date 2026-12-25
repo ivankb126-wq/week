@@ -14,7 +14,7 @@
 
   const DEFAULTS = {
     work: DAYS.map((_, i) => ({ on: i < 5, from: 540, to: 1020 })),
-    wake: 420, bed: 1410, travel: 0, gymLen: 90, runLen: 50, studyLen: 25, studyDays: [1, 1, 1, 1, 1, 1, 1],
+    wake: 420, bed: 1410, travel: 0, gymLen: 90, homeLen: 60, runLen: 50, studyLen: 25, studyDays: [1, 1, 1, 1, 1, 1, 1],
   };
 
   // ---------- What the apps have planned ----------
@@ -23,11 +23,21 @@
   function sessionsOn(rc, date) {
     const s = rc && rc.settings;
     if (!s || !s.startDate || !Array.isArray(s.weekTemplate)) return [];
-    const week = Math.floor(daysBetween(s.startDate, date) / 7) + 1;
-    if (week < 1 || week > 12) return [];
+    if (date < s.startDate) return [];
+    // At home there is no last week: the 12-week gym program waits.
+    const last = (s.segments || [])[(s.segments || []).length - 1];
+    if (!last && date > addDays(s.startDate, 12 * 7 - 1)) return [];
+    if (last && last.place === 'gym' && date > addDays(last.from, (13 - last.week) * 7 - 1)) return [];
     if (s.overrides && s.overrides[date]) return s.overrides[date];
     const past = (s.pastTemplates || []).find((t) => date < t.before);
     return (past ? past.template : s.weekTemplate)[weekday(date)] || [];
+  }
+
+  /** Rep Coach: whether a date is trained at home. */
+  function atHome(rc, date) {
+    const s = (rc && rc.settings) || {}, day = s.placeDays && s.placeDays[date];
+    const seg = [...(s.segments || [])].reverse().find((x) => x.from <= date);
+    return (day || (seg && seg.place)) === 'home';
   }
 
   /** The planned training of one Monday to Sunday week, each with whether Rep Coach has it as finished. */
@@ -40,7 +50,10 @@
       const date = addDays(monday, i);
       for (const k of sessionsOn(rc, date)) {
         if (k === 'run') out.push({ key: `run:${date}`, type: 'run', title: 'Easy run', short: 'Run', date, dur: st.runLen, href: '/rep-coach/#/run' });
-        else out.push({ key: `gym:${k}:${date}`, type: 'gym', title: `Gym, workout ${k}`, short: `Gym ${k}`, date, dur: st.gymLen, href: '/rep-coach/#/today', appDone: gymDone.some((x) => x.workout === k) });
+        else {
+          const place = atHome(rc, date) ? 'Home' : 'Gym';
+          out.push({ key: `gym:${k}:${date}`, type: 'gym', title: `${place}, workout ${k}`, short: `${place} ${k}`, date, dur: place === 'Home' ? st.homeLen ?? DEFAULTS.homeLen : st.gymLen, href: '/rep-coach/#/today', appDone: gymDone.some((x) => x.workout === k) });
+        }
       }
     }
     // A run done on another day still counts for this week: the same day first, then the earliest open one.
@@ -174,14 +187,16 @@
 
   /** What the apps are waiting for. */
   function due(src, st, today) {
+    // Days before he switched to the gym or home in Rep Coach were never missed.
+    const seg = ((src.rc && src.rc.settings && src.rc.settings.segments) || []), before = (d) => { const x = [...seg].reverse().find((v) => v.from <= d); return !!x && d < x.since; };
     const leftOut = (src.rc && src.rc.settings.missedSkipped) || []; // left out in Rep Coach
     const out = [], end = src.pp && src.pp.plan && src.pp.plan.meals && src.pp.plan.meals.length ? addDays(src.pp.plan.startDate, Math.max(...src.pp.plan.meals.map((m) => m.day))) : null;
     for (const mon of [addDays(mondayOf(today), -7), mondayOf(today)])
       for (const t of planWeek(src, st, mon).items)
-        if ((t.type === 'gym' || t.type === 'run') && !t.done && !leftOut.includes(`${t.planned}:${t.key.split(':')[1]}`) && t.date < today && t.date >= addDays(today, -6)) out.push({ kind: 'missed', item: t, text: `${t.title} on ${DAYS[weekday(t.date)]} is not done` });
+        if ((t.type === 'gym' || t.type === 'run') && !t.done && !leftOut.includes(`${t.planned}:${t.key.split(':')[1]}`) && !before(t.planned) && t.date < today && t.date >= addDays(today, -6)) out.push({ kind: 'missed', item: t, text: `${t.title} on ${DAYS[weekday(t.date)]} is not done` });
     if (end && end <= addDays(today, 1)) out.push({ kind: 'link', href: '/pantry-planner/#/plan', text: end < today ? 'The meal plan has run out. Plan the next week.' : `The meal plan ends ${end === today ? 'today' : 'tomorrow'}. Plan the next week.` });
     return out;
   }
 
-  root.Plan = { DAYS, DEFAULTS, toISO, fromISO, addDays, weekday, mondayOf, daysBetween, hm, mins, sessionsOn, training, meals, hoursOn, eventsOn, busyOn, clash, planWeek, options, due };
+  root.Plan = { DAYS, DEFAULTS, toISO, fromISO, addDays, weekday, mondayOf, daysBetween, hm, mins, sessionsOn, atHome, training, meals, hoursOn, eventsOn, busyOn, clash, planWeek, options, due };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

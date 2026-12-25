@@ -48,6 +48,19 @@ test('Rep Coach: before the start, after week 12, moves and older weekly days', 
   assert.deepEqual(P.sessionsOn(rc, '2027-01-08'), []);
   assert.deepEqual(P.sessionsOn({ settings: null }, MON), []);
 });
+test('Rep Coach at home: no last week, its own name and time, and one day in the gym', () => {
+  const s = src(), home = { from: '2026-12-21', since: '2026-12-26', place: 'home', week: 1 };
+  s.rc.settings.segments = [home]; s.rc.settings.placeDays = { '2027-01-06': 'gym' };
+  const gym = P.planWeek(s, base(), MON).items.filter((t) => t.type === 'gym');
+  assert.deepEqual(gym.map((t) => [t.title, t.dur]), [['Home, workout A', 60], ['Gym, workout B', 90], ['Home, workout C', 60]]);
+  assert.deepEqual(P.sessionsOn(s.rc, P.addDays(MON, 280)), ['A']);
+  // Before the switch nothing was missed.
+  assert.deepEqual(P.due(s, base(), '2026-12-26').filter((x) => x.kind === 'missed'), []);
+  // Back in the gym from 3 May: 12 full weeks from there.
+  s.rc.settings.segments = [home, { from: '2027-05-03', since: '2027-05-03', place: 'gym', week: 1 }];
+  assert.deepEqual([P.sessionsOn(s.rc, '2027-07-19'), P.sessionsOn(s.rc, '2027-07-26')], [['A'], []]);
+  assert.equal(P.atHome(s.rc, '2027-05-02'), true); assert.equal(P.atHome(s.rc, '2027-05-03'), false);
+});
 test('finished in Rep Coach counts, also on another day of the week', () => {
   const s = src(); s.rc.sessions = [{ workout: 'A', date: '2027-01-05', finishedAt: 1 }, { workout: 'B', date: '2027-01-06' }]; s.rc.runs = [{ date: '2027-01-07', finishedAt: 1 }];
   const r = P.planWeek(s, base(), MON), d = (k) => r.items.filter((t) => t.key.startsWith(k)).map((t) => t.done);
